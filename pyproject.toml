@@ -1,0 +1,56 @@
+[project]
+name = "ctap"
+version = "0.1.0"
+description = "Continuous-time anticipatory planning: a robot plans chores while pricing the requests that may interrupt it"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "railroad",
+    "numpy",
+]
+
+[project.scripts]
+ctap = "ctap.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.8",
+    "ruff>=0.15.10,<0.16",
+    "ty==0.0.84",
+]
+
+[tool.uv.sources]
+# railroad (RAIL-group), branch smille20/ctap-search (adds ctap_search.hpp: waits until events, the end term at
+# the goal, focal search), checked out as a worktree next to this repo. Pin a git rev once the branch is pushed.
+railroad = { path = "../railroad-ctap/packages/railroad", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ctap"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: long checks (exhaustive-search heuristic checks, Monte Carlo); run with -m slow"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# ANN: every function in src/ is annotated, so ty checks its body (ty skips what it can't type)
+select = ["E", "F", "W", "I", "B", "UP", "ANN"]
+ignore = ["E741", "E731", "ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.terminal]
+error-on-warning = true
