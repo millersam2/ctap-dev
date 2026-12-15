@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from .domains.examples import EXAMPLES
+from .experiments.explain import EXAMPLES
 
 
 def explain(name: str) -> None:

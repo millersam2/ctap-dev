@@ -68,9 +68,9 @@ class ArrivalModel:
         """Eq 3.2: the expected number of requests in [a, b]."""
         return sum((hi - lo) * v for lo, hi, v in self.pieces(a, b))
 
-    def lam0_min(self) -> float:
-        """The smallest rate over [0, end) (the heuristic's LM-cut costs use it, §8.4)."""
-        return min(v for _, _, v in self.pieces(0.0, self.end))
+    def lam0_min(self, t: float = 0.0) -> float:
+        """lambda_0^min: the smallest rate over [t, end), 0 if t >= end (the heuristic's LM-cut costs use it, §8.4)."""
+        return min((v for _, _, v in self.pieces(t, self.end)), default=0.0)
 
     def P(self, t: float) -> dict[str, float]:
         """The type mix at t: {type: P_k(t)}."""

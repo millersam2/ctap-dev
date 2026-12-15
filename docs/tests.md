@@ -20,3 +20,8 @@
 | Def 4.5 item 4 (prepared items: a glass set out at the seat serves the next request at once) | `test_dynamics.py::test_a_glass_set_out_at_the_seat_*` |
 | pancakes: a carried glass is never a trap; hands needed for cooking | `test_dynamics.py::test_a_carried_glass_is_never_a_trap`, `test_glasses_are_set_down_only_at_seats`, `test_cooking_needs_empty_hands` |
 | Def 8.3 (recipes expand from the current state; preparation-only operators stay out of the search) | `test_prep.py`, `test_dynamics.py::test_preparation_is_outside_the_search` |
+| §8.4 relaxed temporal planning graph (waits for a busy robot and pending effects) | `test_heuristic.py::test_the_graph_waits_for_a_busy_robot_and_pending_effects` |
+| §8.4 LM-cut (landmarks charged once, disjunctions, shared work, unreachable goals) | `test_heuristic.py::test_lmcut_*` |
+| §8.4 lambda_0^min over the rest of the window; no waiting term for objectives that do not price it | `test_heuristic.py::test_lam0_min_*`, `test_no_waiting_charged_*` |
+| §8.4 h is a lower bound along random pancake plans (the exhaustive check waits for the search, M5) | `test_heuristic.py::test_h_never_exceeds_the_cost_of_a_random_pancake_plan` |
+| §8.4, E3 (h = 2.03) | `test_worked_examples.py::test_e3_the_admissible_heuristic` |

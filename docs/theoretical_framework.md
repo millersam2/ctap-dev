@@ -1185,6 +1185,13 @@ into a plan that wanders. The price is that preparation is greedy over a fixed l
 9. **Greedy preparation.** Preparation for requests not yet made is chosen greedily from recipes the domain lists
    ([§8.7](#sec-8-7)), not optimized jointly with the task plan; the search plans only the open tasks and serves a
    request only once it is made.
+10. **Plans end before the arrival window closes** (decided 2026-12-15). The heuristic's waiting term
+   ([§8.4](#sec-8-4)) charges every action $\tfrac12\lambda_0^{\min} b_a^2$ with $\lambda_0^{\min}$ taken over
+   $[t, E)$, but an action that starts at or after $E$ meets no requests. So $h$ is admissible only for plans whose
+   actions start before $E$. A plan that runs past $E$ may be over-estimated by up to
+   $\tfrac12\lambda_0^{\min} b_a^2$ per action after $E$, so near the end of an episode the search may return a
+   slightly worse plan. The alternative, $h$ = unavoidable lateness alone, is always admissible but weaker; the two
+   are to be compared once the planners run ([§10](#sec-10)).
 
 **Evaluation protocol.** Every method runs on the same realized task sequences (common random numbers,
 [§8.6](#sec-8-6)) under the same execution loop ([Def 8.1](#def-8-1)) and is scored by total lateness. Ties
@@ -1202,6 +1209,8 @@ planning on small domains, and only then with learned approximations on larger o
   plus LM-cut with costs $\lambda_0^{\min} b_a^2 / 2$ for waiting), inside focal search that defaults to A\*. Deferred:
   train a learned $h_\theta$ as the secondary ordering once the exact estimator has produced a dataset, and choose
   $\epsilon$.
+  Also compare the heuristic with and without its waiting term once the planners run (assumption 10 of [§9](#sec-9)):
+  expansions, search time, and how often a plan's cost differs near the end of the window.
 - **Cost of $\overline{\Delta V}$.** [§8.5](#sec-8-5) proposes piecewise evaluation and a cache key. Still to do:
   measure the cache hit rate and the number of solves per search, which decides whether exact CTAP is feasible.
 - **Used-up preparation inside the search.** Preparation is chosen outside the search ([§8.7](#sec-8-7)) because
