@@ -120,7 +120,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "numpy" },
-    { name = "railroad", editable = "../railroad-ctap/packages/railroad" },
+    { name = "railroad", git = "https://github.com/RAIL-group/railroad?subdirectory=packages%2Frailroad&rev=da823c8076d54e8b6e59a671a24698ef916bf70d" },
 ]
 
 [package.metadata.requires-dev]
@@ -728,7 +728,7 @@ wheels = [
 [[package]]
 name = "railroad"
 version = "0.2.0"
-source = { editable = "../railroad-ctap/packages/railroad" }
+source = { git = "https://github.com/RAIL-group/railroad?subdirectory=packages%2Frailroad&rev=da823c8076d54e8b6e59a671a24698ef916bf70d#da823c8076d54e8b6e59a671a24698ef916bf70d" }
 dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
@@ -738,37 +738,6 @@ dependencies = [
     { name = "scikit-image" },
     { name = "scipy" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "ai2thor", marker = "extra == 'procthor'", specifier = ">=5.0.0" },
-    { name = "dash", marker = "extra == 'bench'", specifier = ">=3.3.0" },
-    { name = "dash-bootstrap-components", marker = "extra == 'bench'", specifier = ">=1.6.0" },
-    { name = "matplotlib" },
-    { name = "mlflow", marker = "extra == 'bench'" },
-    { name = "moderngl", marker = "extra == 'railsim'" },
-    { name = "networkx", marker = "extra == 'procthor'" },
-    { name = "numpy" },
-    { name = "pandas", marker = "extra == 'bench'" },
-    { name = "plotly", marker = "extra == 'bench'" },
-    { name = "prior", marker = "extra == 'procthor'", specifier = ">=1.0.3" },
-    { name = "pyqt5" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-timeout", marker = "extra == 'test'" },
-    { name = "railroad", extras = ["test", "bench", "procthor", "railsim"], marker = "extra == 'all'" },
-    { name = "rich" },
-    { name = "rich-click", specifier = ">=1.8.0" },
-    { name = "scikit-image" },
-    { name = "scikit-image", marker = "extra == 'procthor'" },
-    { name = "scipy" },
-    { name = "scipy", marker = "extra == 'procthor'" },
-    { name = "sentence-transformers", marker = "extra == 'procthor'", specifier = ">=5.1.2" },
-    { name = "shapely", marker = "extra == 'procthor'" },
-    { name = "shapely", marker = "extra == 'procthor'", specifier = ">=2.1.2" },
-    { name = "shapely", marker = "extra == 'railsim'", specifier = ">=2.1.2" },
-    { name = "torch", marker = "extra == 'procthor'" },
-]
-provides-extras = ["test", "bench", "procthor", "railsim", "all"]
 
 [[package]]
 name = "rich"

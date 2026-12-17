@@ -22,8 +22,9 @@ dev = [
 
 [tool.uv.sources]
 # railroad (RAIL-group), branch smille20/ctap-search (adds ctap_search.hpp: waits until events, the end term at
-# the goal, focal search), checked out as a worktree next to this repo. Pin a git rev once the branch is pushed.
-railroad = { path = "../railroad-ctap/packages/railroad", editable = true }
+# the goal, focal search). To work on railroad itself, point this at a local checkout instead:
+#   railroad = { path = "../railroad-ctap/packages/railroad", editable = true }
+railroad = { git = "https://github.com/RAIL-group/railroad", rev = "da823c8076d54e8b6e59a671a24698ef916bf70d", subdirectory = "packages/railroad" }
 
 [build-system]
 requires = ["hatchling"]
