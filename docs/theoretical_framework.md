@@ -847,7 +847,10 @@ pairs uses the Poisson assumption ([§3.2](#sec-3-2)).
   g_1 + \underbrace{\int_{t_1}^{t_2} \Big(\ell(O_u, u) + \lambda_0(u)\, \overline{\Delta V}(\hat s_u)\Big)\, du}_{\text{cost of waiting from } t_1 \text{ to } t_2} \;\le\; g_2, \tag{8.12}
   $$
   then $\hat s_1$ **dominates** $\hat s_2$: any continuation from $\hat s_2$ can be matched from $\hat s_1$ by
-  waiting first, at no greater cost, so $\hat s_2$ can be pruned. Here $\hat s_u = (\text{adv}(s_1, u), O_u)$ is
+  waiting first, at no greater cost, so $\hat s_2$ can be pruned. Ties prune too, except for a copy reached by a wait,
+  which must not be pruned by the copy it waited from (decided 2026-12-15). Ties matter for objectives that do not
+  price requests during the plan: under myopic and End-AP a round trip costs exactly what waiting costs, and keeping
+  such copies made End-AP exhaust 20,000 expansions on one pancake order (1,203 with ties pruned). Here $\hat s_u = (\text{adv}(s_1, u), O_u)$ is
   the state during the wait, with the robot free. The rule uses waits of a chosen length, $\omega_{t_2}$ ([Def 4.3](#def-4-3)).
 - **Costs depend on time.** Rates and deadlines depend on the clock, so the clock is part of the state. Nothing
   branches on arrivals: the result is a deterministic temporal planning problem with a **state-dependent cost rate**.
@@ -888,7 +891,13 @@ pairs uses the Poisson assumption ([§3.2](#sec-3-2)).
   - So $h = 2.03$.
 
   Each part takes its own best case (lateness from the griddle, waiting from the oven), which is why $h$ is a lower
-  bound and not an estimate. It also treats each action as its own block, so back-to-back attended actions cost
+  bound and not an estimate.
+
+  *The tie-break* (decided 2026-12-15). The search's step costs include the tie-break of [Eq 8.0](#eq-8-0), so $h$
+  adds its bound, $\varepsilon \sum_{j \in O} (\underline{C}_j - t)$: each open task stays open at least until its
+  earliest relaxed completion. Without it, when no lateness is unavoidable, $h = 0$ while every step pays the
+  tie-break, and the search degenerates into uniform-cost search over it (9,713 expansions for one pancake order,
+  against 12 with it). It also treats each action as its own block, so back-to-back attended actions cost
   $b_1^2 + b_2^2$, not $(b_1 + b_2)^2$.
 - **Stronger heuristics.**
   - *$V_0^*(\hat s)$ as $h$.* The cost to go is at least the no-arrival lateness, since interruption costs are never
@@ -921,6 +930,7 @@ into the same objective, so the choice between them is an implementation decisio
 | call | returns |
 |---|---|
 | `dV_bar(ŝ_u)` | $\overline{\Delta V}(\hat s_u)$, [Eq 6.2](#eq-6-2), at a possibly mid-action state ([Eq 4.4](#eq-4-4)) |
+| `dV_along(ŝ, k, t_1)` | $\Delta V_k(\hat s_u)$ for $u \in [t, t_1]$ on a wait, as a piecewise-linear function of $u$ (see Evaluating along a step) |
 | `W(ŝ, a)` | the pairwise waiting term $W_a$, [Eq 8.7](#eq-8-7); $0$ for waits |
 | `end_term(ŝ_g)` | $V_{\text{AP}}^\pi(\hat s_g)$, [Eq 8.4](#eq-8-4) |
 | `includes_knock_on` | whether `dV_bar` already includes the knock-on delay; if not, the planner adds $K_a$ ([Eq 8.10](#eq-8-10)) |
@@ -951,11 +961,74 @@ shift. Since the true value satisfies the bound, the clamp only moves an estimat
 exact estimator, and it never binds for the learned one built as in (c); it is there for estimators that do not have
 the guarantee built in. `end_term` uses the same clamp with $\text{rem} = 0$.
 
-**Evaluating along a step.** Within an action the state changes only when a pending effect fires. So the integral in
-Eqs 8.6 and 8.6a can be split at those times: on each piece the state's fluents are fixed, the part of
-$\overline{\Delta V}$ that is the wait for the robot, $t + b_a - u$, is integrated exactly, and the rest is evaluated
-once per piece (with $\lambda_0$ and $P_k$ integrated over the piece). Simpson's rule with three points per step, as
-in `iaap-dev`, is the fallback when rates change quickly within a piece.
+**Evaluating along a step** (decided 2026-12-15, revised 2026-12-16). Within an action the fluents change only when
+a pending effect fires, so the integral in Eqs 8.6 and 8.6a is split at those times into **pieces**. On each piece:
+
+- the wait for the robot, $\text{rem} = t + b_a - u$, is integrated exactly;
+- $\lambda_0$ and $P_k$ are piecewise constant ([§3.2](#sec-3-2)) and are integrated exactly over their own pieces;
+- **while the robot is busy** (a piece that ends by the time it is free), the rest of $\Delta V_k$ is constant, so one
+  evaluation, at the start, is exact. Before the robot is free no plan can act, so $\hat s_u$ and $\hat s_{u'}$ in the
+  same piece have the same plans, and every open task finishes after the piece. Both solves of Eq 6.1 then fall by
+  the same plan-independent amount, the lateness that accrues between $u$ and $u'$, and the request itself waits
+  $u' - u$ less, which is $\text{rem}$'s share. Every piece of an action is of this kind;
+- **on a wait** (the robot free), $\Delta V_k$ bends where an open task's slack runs out or the best plan changes
+  (below). The estimator returns $\Delta V_k$ along the piece as a piecewise-linear function of $u$ (`dV_along`),
+  which is clamped and integrated exactly. The exact estimator computes it by Eisner–Severance with plan replay;
+  an estimator without plans samples it adaptively (both below).
+
+*Why not evaluate it once per piece.* The fluents are fixed within a piece, but the clock is not: open tasks come
+closer to their due times, and an exact $\Delta V$ includes the knock-on delay ([§6.1](#sec-6-1)), which grows as
+slack runs out. So $\Delta V$ can change within a piece in which nothing fires. In E4's oven plan
+(`docs/worked_examples.md`) the robot waits 15 minutes for the bake with the order due at 26. A request before 24 is
+helped before the bake ends and costs 1.75; after 24, helping delays the serve of an order that is already late, and
+the cost rises until, at 25.625, it is better to serve first:
+
+![Delta V along E4's oven wait: flat at 1.75 until 24, then rising to 3.375 at 25.625 and falling to 3.25 at 25.75; evaluated once per piece it stays at 1.75](figures/dv_within_a_piece.svg)
+
+Evaluated once at the start of the piece, $\Delta V$ is 1.75 throughout and the plan is under-priced by
+$1.52\,\lambda$: exactly the requests that would collide with the late serve. `iaap-dev` evaluated its per-request
+cost once per step (Simpson's rule in time only for the rates): its analytic cost did not depend on the clock, and the
+knock-on delay was a separate per-step term, as $K_a$ is for the closed form here ([Eq 8.10](#eq-8-10)). The closed
+form may likewise use one evaluation per piece.
+
+**The exact estimator on a wait: Eisner–Severance with plan replay** (decided 2026-12-16). Each $V_0^*$ in Eq 6.1 is
+the least, over plans, of a plan's cost, and along a wait a plan's cost needs no search:
+
+- **Replay.** A plan's actions are replayed from $\hat s_u$ in order, each started as soon as the robot is free and
+  its preconditions hold (otherwise the robot waits for the next pending effect). Without arrivals a wait helps only
+  by letting an effect fire, so at the point where a plan was found its replay costs exactly $V_0^*$; elsewhere it
+  costs at least $V_0^*$. Its actions are valid throughout the piece, since the fluents are the same and every
+  pending effect is still to come. A replay takes about 45 µs against about 3 ms for a solve (pancakes).
+- **Shape.** Count each open task's lateness from its due time rather than from $u$: the part before $u$ is the same
+  for every plan, and the request adds none, so it cancels in Eq 6.1. Every completion time is then a maximum of
+  terms $u + c$ and $e + c'$ for fixed event times $e$, so a plan's cost is **convex** and piecewise linear in $u$. A
+  convex function that equals its chord at an inner point is the chord, so the adaptive rule below is exact on it,
+  using replays only.
+
+For each of the two values in Eq 6.1 on a piece $[t_0, t_1)$:
+
+1. Solve at both ends ($t_1$ as the left limit, with the effect due then still pending) and replay the plans found.
+2. The envelope is the least of the replayed costs. Wherever the best plan in it changes, solve once: if that finds a
+   cheaper plan, add it and repeat; otherwise the change stands.
+3. Subtract the two envelopes, average over the type's specific requests, clamp, and integrate exactly.
+
+This is the Eisner–Severance method of parametric optimization (Eisner and Severance 1976; surveyed by Nemesch et al.
+2025, arXiv:2501.11544), with the solver as its oracle and the replay giving each plan's own bends exactly; its number
+of solves grows with the number of breakpoints only. Eisner–Severance is exact when the optimal value is concave in the
+parameter, as it is when every solution's cost is linear in it. Here a plan's cost can itself bend (the rise at 24 in
+E4 is a bend of one plan), so one gap remains: a plan that is best only strictly between two points the method
+checked, and that none of its solves finds. On E4's oven wait it takes 3 solves with the request (both ends and the
+change at 25.625) and 2 without; the adaptive rule took 65 evaluations, each one solve per value.
+
+**Adaptive sampling** (estimators without plans, and replayed costs). A function is evaluated at the ends of an
+interval, its middle and its quarter points; if the three inner values lie on the line through the ends (to
+$10^{-6}$), that line is accepted, otherwise the interval is halved and each half is treated the same way. (The
+quarter points catch a bend that happens to leave the middle on the line.) When the line through the left end and
+the first quarter point meets the line through the third quarter point and the right end between the quarter points,
+the half holding that meeting point is also cut at its middle and at that point, so a single kink is found at once
+rather than by halving towards it to $10^{-6}$; every part still passes the same line test, and no part is wider than
+plain halving would make it. The rule is exact on convex and concave functions, and on others can miss only a bump
+that rises and falls between its samples.
 
 **Caching.** $V_0^*$ depends on the clock only through due times and pending effects. Results can therefore be cached
 on the fluents, the pending effects relative to $t$, and the open tasks with due times relative to $t$. The baseline
@@ -985,9 +1058,13 @@ $$
 $$
 
 minimized over world states $s''$ with the robot free, is the best-case service time: a constant per type, so
-subtracting it changes no plan's ranking. The first two terms approximate the request's own lateness
-([§6.1](#sec-6-1)) and $\text{back}(s')$ the knock-on delay. The integral in Eq 8.6 is evaluated with Simpson's rule
-(start, middle and end of the step), or piecewise as above.
+subtracting it changes no plan's ranking. It is computed from the action model: the goal cannot hold before an
+action that adds each of its fluents has run up to that effect, so $\text{floor}_k$ is, over the goal's fluents, the
+largest of the smallest such delays (averaged over the type's specific requests). This is Eq 8.9 whenever some state
+lets an achieving action start at once (water in hand at the seat), and a lower bound otherwise, which keeps
+Eq 8.13 valid. The first two terms approximate the request's own lateness
+([§6.1](#sec-6-1)) and $\text{back}(s')$ the knock-on delay. The integral in Eq 8.6 is evaluated piecewise as above,
+with one evaluation of the rest per piece (its knock-on delay is $K_a$, not part of the per-request cost).
 
 *Domain-independent pieces.* The `iaap-dev` code computed these pieces with hand-written routes per request type.
 Here the planner computes them from the action model instead:
@@ -1044,7 +1121,7 @@ Where the closed form errs:
 | knock-on delay is the walk back only | underestimates when serving pushes a chore past its deadline ($K_a$ corrects this) |
 | service and walk back are single-goal solves | exact for the request alone; ignores how serving and the open tasks could share work |
 | $\underline{C}_j$ and $\sigma_j$ from the relaxed graph | optimistic finish times, so $K_a$ underestimates the knock-on delay |
-| Simpson's rule with three points (fallback) | accurate when rates change slowly within a step |
+| one evaluation per piece | accurate unless the cost bends within a piece (near a deadline, which $K_a$ covers) |
 
 **(c) Learned.** Train a model $\Delta V_\theta(\hat s, \tau_j) \approx V_0^*(\hat s + \tau_j) - V_0^*(\hat s)$, the
 marginal cost of a hypothetical task $\tau_j$ (Eq 6.1 for one specific goal), on labels from (a). The model builds the
@@ -1211,8 +1288,12 @@ planning on small domains, and only then with learned approximations on larger o
   $\epsilon$.
   Also compare the heuristic with and without its waiting term once the planners run (assumption 10 of [§9](#sec-9)):
   expansions, search time, and how often a plan's cost differs near the end of the window.
-- **Cost of $\overline{\Delta V}$.** [§8.5](#sec-8-5) proposes piecewise evaluation and a cache key. Still to do:
-  measure the cache hit rate and the number of solves per search, which decides whether exact CTAP is feasible.
+- **Cost of $\overline{\Delta V}$.** Measured (2026-12-16), with the busy-piece rule and Eisner–Severance with plan
+  replay on waits ([§8.5](#sec-8-5)): exact CTAP decides in 0.11 s in the one-location kitchen (135 solves) and in
+  4.6 s in pancakes with one person (1,280 solves, 485 generated nodes). Full pancakes (two people, one order open)
+  takes about 215 s (21,700 solves, 6,910 generated nodes, about 3 solves and 31 ms per node; End-AP takes 0.3 s).
+  The search now spends its time in nested solves on its many nodes rather than in sampling, so the first comparison
+  runs exact CTAP on the kitchen and one-person pancakes; full pancakes needs faster solves or the closed form (b).
 - **Used-up preparation inside the search.** Preparation is chosen outside the search ([§8.7](#sec-8-7)) because
   first-order pricing of requests during a plan credits one spare glass to all of them. Pricing it soundly inside the
   search (declaring what gets used up and crediting each unit once, or valuing requests with End-AP values in

@@ -72,6 +72,16 @@ class ArrivalModel:
         """lambda_0^min: the smallest rate over [t, end), 0 if t >= end (the heuristic's LM-cut costs use it, §8.4)."""
         return min((v for _, _, v in self.pieces(t, self.end)), default=0.0)
 
+    def segments(self, a: float, b: float) -> Iterator[tuple[float, float, float, dict[str, float]]]:
+        """(lo, hi, lambda_0, P) over [a, b] with lambda_0 > 0, split wherever the rate or the mix changes, so both are
+        constant on each segment (time after `end` is dropped)."""
+        cuts = sorted({*self.rate.starts, *(s for p in self.mix.values() for s in p.starts)})
+        for lo, hi, lam in self.pieces(a, b):
+            edges = [lo, *(c for c in cuts if lo < c < hi), hi]
+            for x, y in zip(edges, edges[1:], strict=False):
+                if lam > 0:
+                    yield x, y, lam, self.P(x)
+
     def P(self, t: float) -> dict[str, float]:
         """The type mix at t: {type: P_k(t)}."""
         return {k: p.at(t) for k, p in self.mix.items()}

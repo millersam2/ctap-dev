@@ -25,3 +25,14 @@
 | §8.4 lambda_0^min over the rest of the window; no waiting term for objectives that do not price it | `test_heuristic.py::test_lam0_min_*`, `test_no_waiting_charged_*` |
 | §8.4 h is a lower bound along random pancake plans (the exhaustive check waits for the search, M5) | `test_heuristic.py::test_h_never_exceeds_the_cost_of_a_random_pancake_plan` |
 | §8.4, E3 (h = 2.03) | `test_worked_examples.py::test_e3_the_admissible_heuristic` |
+| Def 6.1, Eq 6.1 (V0* by search; Delta V at a mid-action state includes the rest of the action), E2 | `test_planning.py::test_dV_at_a_mid_action_state_*`, `test_worked_examples.py::test_e2_*` |
+| Eq 8.13 (every estimator respects its lower bound; the floor of Eq 8.9 from the action model) | `test_planning.py::test_every_estimator_respects_its_lower_bound`, `test_floor_*` |
+| §8.5 adaptive sampling (exact for lines and for convex or concave piecewise-linear functions; finds bends, including one the midpoint misses; splits at a single kink in 17 evaluations) | `test_planning.py::test_integrate_*` |
+| §8.5 Eisner–Severance with plan replay: dV_along on a wait agrees with Eq 6.1 solved at each clock time (the kitchen's oven wait, a pancake wait); 5 solves on the oven wait; the replay waits for an effect the plan relied on | `test_planning.py::test_dV_along_a_wait_matches_point_solves`, `test_eisner_severance_needs_five_solves_on_the_oven_wait`, `test_replay_waits_for_an_effect_the_plan_relied_on` |
+| §8.5 piecewise-linear functions: the lower envelope and where the best changes (ties are not switches); the clamp on a wait | `test_planning.py::test_lower_envelope_*`, `test_a_tie_over_a_stretch_is_not_a_switch`, `test_the_clamp_on_a_wait_is_exact` |
+| §8.5 while the robot is busy, Delta V less rem is constant on a piece (one evaluation is exact), with an order that becomes late | `test_planning.py::test_dV_less_rem_is_constant_while_the_robot_is_busy` |
+| Eqs 8.2a, 8.4 (end term with nothing used up is Lambda c1); Eq 8.2b (one credit per prepared item) | `test_planning.py::test_end_term_*`, `test_a_prepared_item_earns_exactly_one_credit` |
+| Eq 8.6b (nothing open: empty plan) | `test_planning.py::test_a_state_with_nothing_open_needs_no_plan` |
+| §8.4 h is admissible against the search's optimal cost (every objective) | `test_planning.py::test_h_never_exceeds_the_optimal_cost` |
+| Def 8.1 item 2 (plan reuse is sound: the rest of an optimal plan is optimal) | `test_planning.py::test_plan_reuse_is_sound` |
+| Planner seam (every planner returns a legal first move: E2, the one-location kitchen; E3 for myopic) | `test_planning.py::test_every_planner_returns_a_legal_first_move` |

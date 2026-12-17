@@ -13,7 +13,7 @@ def explain(name: str) -> None:
     width = max(len(q) for q, _ in rows)
     print(f"{name.upper()} (docs/worked_examples.md)")
     for q, v in rows:
-        print(f"  {q:<{width}}  {v:.6g}")
+        print(f"  {q:<{width}}  {v if isinstance(v, str) else f'{v:.6g}'}")
 
 
 def main(argv: list[str] | None = None) -> None:

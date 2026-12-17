@@ -50,20 +50,34 @@ def pending_adds(s: State) -> list[tuple[float, str]]:
     return [(t, fluent_name(f)) for t, e in s.upcoming_effects for f in e.resulting_fluents if not f.negated]
 
 
-def earliest_times(s: State, actions: Sequence[RelaxedAction]) -> dict[str, float]:
+@dataclass(frozen=True, eq=False)
+class Graph:
+    """The relaxed actions indexed once: which actions need each fluent."""
+
+    actions: tuple[RelaxedAction, ...]
+    needs: Mapping[str, tuple[int, ...]]
+    sizes: tuple[int, ...]  # each action's number of preconditions
+
+    @staticmethod
+    def of(actions: Sequence[RelaxedAction]) -> Graph:
+        needs: dict[str, list[int]] = {}
+        for i, a in enumerate(actions):
+            for f in a.pre:
+                needs.setdefault(f, []).append(i)
+        return Graph(tuple(actions), {f: tuple(ix) for f, ix in needs.items()}, tuple(len(a.pre) for a in actions))
+
+
+def earliest_times(s: State, graph: Graph) -> dict[str, float]:
     """The earliest time each fluent can be true in the relaxed graph from s (fluents never reached are absent).
 
     Fluents are settled in time order (Dijkstra), so when an action's last precondition is settled, that time is the
     action's earliest start."""
     t0 = s.time
+    actions, needs = graph.actions, graph.needs
     heap = [(t0, f) for f in fluents_of(s)] + pending_adds(s)
     heap += [(t0 + d, g) for a in actions if not a.pre for d, g in a.adds]
     heapq.heapify(heap)
-    waiting = [len(a.pre) for a in actions]
-    needs: dict[str, list[int]] = {}
-    for i, a in enumerate(actions):
-        for f in a.pre:
-            needs.setdefault(f, []).append(i)
+    waiting = list(graph.sizes)
 
     times: dict[str, float] = {}
     while heap:

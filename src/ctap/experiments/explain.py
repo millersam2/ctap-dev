@@ -9,11 +9,14 @@ from ..core.domain import Domain
 from ..core.dynamics import run
 from ..core.lateness import step_cost
 from ..core.state import SysState, Task
-from ..domains.examples import e1, e3
+from ..domains.examples import e1, e2, e3
+from ..planning.estimators import ExactEstimator
+from ..planning.estimators.base import service_floor, with_request
 from ..planning.heuristic import AdmissibleHeuristic
 from ..planning.heuristic.rtg import earliest_completion, earliest_times
+from ..planning.solver import Solver
 
-Rows = list[tuple[str, float]]
+Rows = list[tuple[str, float | str]]
 
 
 def _first_routine(d: Domain) -> SysState:
@@ -35,14 +38,32 @@ def explain_e1() -> Rows:
     return rows
 
 
+def explain_e2() -> Rows:
+    """E2: the marginal cost of one request (Eq 6.1), with the exact estimator."""
+    d = e2.build()
+    sh = _first_routine(d)
+    solver = Solver(d)
+    est = ExactEstimator(d, solver)
+    base, plus = with_request(sh, "water", 0, d)
+    best = solver.solve(plus)
+    return [
+        ("V0*(s)", solver.value(base)),
+        ("V0*(s + tau_k)", best.lateness),
+        ("dV_k(s)", est.dV(sh, "water")),
+        ("first move with the request", best.plan[0].name),
+        ("floor_k", service_floor(d, "water")),
+        ("lower bound", est.lower_bound(sh, "water")),
+    ]
+
+
 def explain_e3() -> Rows:
     """E3: the admissible heuristic (§8.4)."""
     d = e3.build()
     sh = _first_routine(d)
     h = AdmissibleHeuristic.of(d, d.arrivals)
     parts = h.parts(sh)
-    c1 = earliest_completion(sh.open[0].goal, earliest_times(sh.state, h.actions), sh.time)
+    c1 = earliest_completion(sh.open[0].goal, earliest_times(sh.state, h.graph), sh.time)
     return [("C_1", c1), ("unavoidable lateness", parts.lateness), ("LM-cut", parts.waiting), ("h", parts.total)]
 
 
-EXAMPLES: dict[str, Callable[[], Rows]] = {"e1": explain_e1, "e3": explain_e3}
+EXAMPLES: dict[str, Callable[[], Rows]] = {"e1": explain_e1, "e2": explain_e2, "e3": explain_e3}

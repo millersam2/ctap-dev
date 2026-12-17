@@ -69,6 +69,7 @@ class Outcome:
     pieces: tuple[Piece, ...]
     after: SysState
     completed: dict[int, float]  # task id -> C_j, for the tasks the move finished
+    move: Move | None = None
 
 
 def run(sh: SysState, move: Move, busy: Mapping[str, float]) -> Outcome:
@@ -93,7 +94,14 @@ def run(sh: SysState, move: Move, busy: Mapping[str, float]) -> Outcome:
         t1 = states[i + 1].time if i + 1 < len(states) else t_end
         if t1 > s.time:
             pieces.append(Piece(s.time, t1, SysState(s, tuple(open_))))
-    return Outcome(sh.time, tuple(pieces), SysState(final, tuple(open_)), completed)
+    return Outcome(sh.time, tuple(pieces), SysState(final, tuple(open_)), completed, move)
+
+
+def at_time(sh: SysState, u: float) -> SysState:
+    """s_hat_u within a piece (Eq 4.4): the same fluents, pending effects and open tasks, with the clock at u. At the
+    piece's end this is the left limit: an effect due at u has not fired yet."""
+    s = sh.state
+    return sh if u == s.time else SysState(State(u, s.fluents, s.upcoming_effects), sh.open)
 
 
 def done_now(sh: SysState) -> tuple[Task, ...]:

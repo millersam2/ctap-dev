@@ -16,7 +16,7 @@ All times are in minutes.
 | example | checks | gates | status |
 |---|---|---|---|
 | E1 | waits within one action (Eq 5.7), the step cost of open tasks (Eq 5.6) | M3 | signed off 2026-12-12; pinned |
-| E2 | the marginal cost of one request, $\Delta V_k$ (Eq 6.1) | M5 | signed off 2026-12-12 |
+| E2 | the marginal cost of one request, $\Delta V_k$ (Eq 6.1) | M5 | signed off 2026-12-12; pinned |
 | E3 | the admissible heuristic (§8.4) | M4 | signed off 2026-12-12; pinned |
 | E4 | griddle vs oven: CTAP's switch rate; End-AP and myopic keep the griddle | M6 | awaiting review |
 | E5 | the preparation policy (§8.7), pancakes: nothing open, which recipes it adds | M6 | awaiting review |
