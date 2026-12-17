@@ -23,7 +23,7 @@ from ..core.dynamics import Move, Wait, run
 from ..core.lateness import open_task_cost
 from ..core.prep import expand
 from ..core.state import SysState
-from .estimators import ESTIMATORS
+from .estimators import make_estimator
 from .objectives.end_term import EndTerm
 from .objectives.interruption import Interruption
 from .solver import SolveError, Solver, SolverConfig
@@ -55,7 +55,7 @@ class PrepPolicy:
     def __post_init__(self) -> None:
         d = self.domain
         self.solver = Solver(d, self.cfg.solver)
-        self.estimator = ESTIMATORS[self.cfg.estimator](d, self.solver)
+        self.estimator = make_estimator(self.cfg.estimator, d, self.solver)
         self.end_term = EndTerm(d, self.estimator, self.solver, self.believed)
         self.interruption = Interruption(d, self.estimator, self.believed)
 

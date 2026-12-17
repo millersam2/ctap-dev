@@ -5,19 +5,19 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import typing
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.arrivals import arrivals_hash, sample_arrivals
+from ..core.config import typed
 from ..core.domain import Domain
 from ..core.events import Release, schedule
 from ..domains.examples import kitchen
 from ..domains.pancakes import build as pancakes
 from ..domains.pancakes.config import PancakesConfig
-from ..planning.planners import PLANNERS, Planner
+from ..planning.planners import Planner, make_planner
 from ..sim.oracle import OraclePlanner
 from ..sim.runner import Runner, RunnerConfig
 
@@ -32,13 +32,7 @@ DOMAINS: dict[str, tuple[type, Callable[..., Domain], dict[str, object]]] = {
 def build(domain: str, overrides: Mapping[str, str]) -> Domain:
     """The named domain with `--set key=value` overrides, converted to each field's type."""
     cls, make, defaults = DOMAINS[domain]
-    types = typing.get_type_hints(cls)
-    kw: dict[str, object] = dict(defaults)
-    for k, v in overrides.items():
-        if k not in types:
-            raise KeyError(f"{domain}: no setting {k!r}; known: {', '.join(types)}")
-        kw[k] = types[k](v) if types[k] in (int, float, str) else json.loads(v)
-    return make(cls(**kw))
+    return make(cls(**(dict(defaults) | typed(cls, dict(overrides)))))
 
 
 @dataclass(frozen=True)
@@ -55,8 +49,9 @@ def releases_of(d: Domain, world: int) -> tuple[Release, ...]:
     return schedule(d, sample_arrivals(d.arrivals, goal_probs, seed=world))
 
 
-def planner(name: str, releases: tuple[Release, ...]) -> Planner:
-    return OraclePlanner(releases) if name == "oracle" else PLANNERS[name]()
+def planner(spec: str, releases: tuple[Release, ...]) -> Planner:
+    """A planner by spec ("ctap", "ctap(estimator=learned(model=m:f))"), or the oracle for these releases."""
+    return OraclePlanner(releases) if spec == "oracle" else make_planner(spec)
 
 
 def run_world(job: Job) -> list[dict]:
@@ -66,8 +61,9 @@ def run_world(job: Job) -> list[dict]:
     arrivals = tuple(e.arrival for e in releases if e.arrival is not None)
     runner = Runner(d, job.runner)
     rows = []
-    for name in job.planners:
-        ep = runner.run(planner(name, releases), releases)
+    for spec in job.planners:
+        ep = runner.run(planner(spec, releases), releases)
+        ep.planner = spec  # the report's row: specs of one objective are different rows
         row = {"domain": job.domain, "set": job.overrides, "world": job.world, "arrivals": arrivals_hash(arrivals)}
         rows.append(row | dataclasses.asdict(ep))
     return rows

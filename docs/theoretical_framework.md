@@ -1145,7 +1145,10 @@ The network has an easier job, too: the wait for the robot is given exactly, and
 and the knock-on delay. Labels for $r_\theta$ are the exact $\Delta V$ minus $\text{rem} + \text{floor}_j$, which are
 never negative when the solves are optimal. The input is the
 symbolic environment, the current commitment, the open tasks' goals and relative due times, and the hypothetical
-task. End-AP's per-request cost is the same difference at an empty state ($V_0^*((s, \varnothing)) = 0$), so one
+task. Since a request made during an action joins when it ends ([Def 6.2](#def-6-2), During an action),
+$\Delta V_k(\hat s_u) = \text{rem}(\hat s_u) + \Delta V_k(\hat s \text{ at } t_{\text{free}})$ exactly, so $r_\theta$
+is given the state at $t_{\text{free}}$, with the robot free and the items that would serve the request removed
+(decided 2026-12-17): the commitment reaches it only through the pending effects that remain. End-AP's per-request cost is the same difference at an empty state ($V_0^*((s, \varnothing)) = 0$), so one
 estimator serves both End-AP and CTAP. The rates stay outside the estimator, so changing how often requests come does
 not require retraining. A label is exact only when both solves are optimal; infeasible or budget-limited solves must
 be tracked, not silently treated as ground truth.

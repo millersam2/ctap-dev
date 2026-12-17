@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 
 from ...core.config import doc
 from ...core.context import EpisodeContext
+from ...core.domain import Domain
 from ...core.state import SysState
-from ..estimators import ESTIMATORS
+from ..estimators import Estimator, make_estimator
 from ..heuristic import AdmissibleHeuristic
 from ..objectives.base import Bound, Objective
 from ..objectives.ctap import CTAP
@@ -51,11 +52,15 @@ class SearchPlanner:
         d, believed = ctx.domain, ctx.believed
         self._ctx = ctx
         self.solver = Solver(d, self.cfg.solver)
-        self.estimator = ESTIMATORS[self.cfg.estimator](d, self.solver)
+        self.estimator = self.make_estimator(d)
         self.end_term = EndTerm(d, self.estimator, self.solver, believed)
         self.interruption = Interruption(d, self.estimator, believed, self.cfg.tol)
         waiting = self.cfg.objective in ("ctap1", "ctap")
         self.h = AdmissibleHeuristic.of(d, believed, prices_waiting=waiting)
+
+    def make_estimator(self, d: Domain) -> Estimator:
+        """The estimator the objective uses (a subclass may wrap it, as dataset collection does)."""
+        return make_estimator(self.cfg.estimator, d, self.solver)
 
     def objective(self, t: float) -> Objective:
         """The objective for a decision at time t."""

@@ -12,7 +12,7 @@ from ctap.core.dynamics import Wait, at_time, free_at, run
 from ctap.core.state import SysState, Task, fluents_of, robot_free
 from ctap.domains.examples import e2, e3, kitchen
 from ctap.domains.pancakes import build
-from ctap.planning.estimators import ESTIMATORS
+from ctap.planning.estimators import ESTIMATORS, make_estimator
 from ctap.planning.estimators.base import clamped, rem, service_floor
 from ctap.planning.objectives.base import Bound
 from ctap.planning.objectives.end_term import EndTerm
@@ -189,10 +189,21 @@ def test_dV_less_rem_is_constant_while_the_robot_is_busy():
     assert busy >= 4
 
 
+# one spec per registered estimator, with whatever settings it needs (a new estimator must add one)
+ESTIMATOR_SPECS = {
+    "exact": "exact",
+    "learned": "learned(model=ctap.planning.estimators.learned:constant,weights=1.5)",
+}
+
+
+def test_every_estimator_has_a_contract_spec():
+    assert set(ESTIMATOR_SPECS) == set(ESTIMATORS)
+
+
 @pytest.mark.parametrize("name", sorted(ESTIMATORS))
 def test_every_estimator_respects_its_lower_bound(name):
     d = PANCAKES
-    est = ESTIMATORS[name](d, Solver(d))
+    est = make_estimator(ESTIMATOR_SPECS[name], d, Solver(d))
     for sh in _random_states(d, (order(1, 12.0),), 12, seed=1):
         for k in d.request_types:
             assert est.dV(sh, k.name) >= est.lower_bound(sh, k.name) - 1e-9

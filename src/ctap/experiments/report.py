@@ -48,21 +48,22 @@ def _block(setting: str, rows: list[dict], baseline: str) -> list[str]:
         out.append(f"  WARNING: worlds {mismatched} differ in arrivals between planners (not paired)")
     if not worlds:
         return out
-    late = lambda w, p: by_world[w][p]["lateness"]
+    w = max(10, *(len(p) for p in planners))
+    late = lambda world, p: by_world[world][p]["lateness"]
     has_base = baseline in planners
-    out.append(f"  {'planner':10s} {'lateness':>9s}" + (f" {'saved vs ' + baseline:>22s}" if has_base else ""))
+    out.append(f"  {'planner':{w}s} {'lateness':>9s}" + (f" {'saved vs ' + baseline:>22s}" if has_base else ""))
     for p in planners:
-        mean = st.mean(late(w, p) for w in worlds)
-        line = f"  {p:10s} {mean:9.2f}"
+        mean = st.mean(late(x, p) for x in worlds)
+        line = f"  {p:{w}s} {mean:9.2f}"
         if has_base and p != baseline:
-            m, se = mean_se([late(w, baseline) - late(w, p) for w in worlds])
+            m, se = mean_se([late(x, baseline) - late(x, p) for x in worlds])
             line += f" {m:+13.2f} +/- {se:5.2f}"
         out.append(line)
-    out.append(f"  {'planner':10s} {'s/episode':>9s} {'decisions':>9s} {'budget':>6s} {'capped':>6s} {'prep':>5s}")
+    out.append(f"  {'planner':{w}s} {'s/episode':>9s} {'decisions':>9s} {'budget':>6s} {'capped':>6s} {'prep':>5s}")
     for p in planners:
-        rs = [by_world[w][p] for w in worlds]
+        rs = [by_world[x][p] for x in worlds]
         out.append(
-            f"  {p:10s} {st.mean(r['planning_seconds'] for r in rs):9.2f} {st.mean(r['decisions'] for r in rs):9.1f}"
+            f"  {p:{w}s} {st.mean(r['planning_seconds'] for r in rs):9.2f} {st.mean(r['decisions'] for r in rs):9.1f}"
             f" {sum(r['budget_failures'] for r in rs):6d} {sum(r['capped'] for r in rs):6d}"
             f" {st.mean(len(r['prepared']) for r in rs):5.1f}"
         )

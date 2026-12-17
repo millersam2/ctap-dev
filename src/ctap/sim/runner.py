@@ -16,13 +16,13 @@ open and the robot free; at the safety cap H = E + overtime the tasks still open
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from ..core.config import doc
 from ..core.context import EpisodeContext
 from ..core.domain import Domain
-from ..core.dynamics import Move, Wait, done_now, run
+from ..core.dynamics import Move, Outcome, Wait, done_now, run
 from ..core.events import Release, join
 from ..core.lateness import lateness
 from ..core.state import SysState, Task, robot_free
@@ -80,7 +80,10 @@ class Runner:
             self._prep = PrepPolicy(self.domain, self.ctx.believed, self.cfg.prep)
         return self._prep
 
-    def run(self, planner: Planner, releases: tuple[Release, ...]) -> Episode:
+    def run(
+        self, planner: Planner, releases: tuple[Release, ...], observe: Callable[[Outcome], None] | None = None
+    ) -> Episode:
+        """One episode; `observe` sees every executed move's outcome (its pieces), e.g. to sample states from."""
         d, ep = self.domain, Episode(planner.name)
         view = make_view(planner.view)
         prepares = planner.name not in NO_PREP
@@ -153,6 +156,8 @@ class Runner:
                     plan.insert(0, move)
                     move = Wait(nxt)
             out = run(sh, move, d.busy)
+            if observe is not None:
+                observe(out)
             for task_id, c in out.completed.items():
                 self._finish(ep, tasks[task_id], c)
             sh = out.after
