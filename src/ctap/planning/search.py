@@ -5,6 +5,8 @@ the moves (applicable actions, waits until pending effects, the waits this adapt
 tables (Eq 8.12); every cost comes from the `Problem`, which sees each move's `Outcome` (its pieces, Eq 4.4).
 
 Waits end at events (Def 4.3): pending effects (named by the C++ search) and the open tasks' deadlines (named here).
+A search that knows the future (the hindsight oracle, Eq 5.1) passes `Releases`, which add tasks as moves pass their
+release times.
 """
 
 from __future__ import annotations
@@ -34,6 +36,22 @@ class Problem(Protocol):
     def heuristic(self, sh: SysState) -> float: ...
 
 
+class Releases(Protocol):
+    """Tasks released during the search (the oracle): they join after each move, and are waits' end times too."""
+
+    def join(self, outcome: Outcome) -> tuple[SysState, float]:
+        """The state after the move with the releases it passed joined, and their lateness before joining."""
+        ...
+
+    def times(self, sh: SysState) -> list[float]:
+        """Release times still to come: a wait may end at one."""
+        ...
+
+    def key(self, sh: SysState) -> int:
+        """What has been released by sh: copies compare only if equal (a later copy may have served a release)."""
+        ...
+
+
 @dataclass(frozen=True, kw_only=True)
 class SearchConfig:
     budget: int = doc(20000, "node expansions per search")
@@ -58,6 +76,7 @@ class _Node:
 
     sh: SysState
     outcome: Outcome | None
+    joined_late: float = 0.0  # lateness of tasks released during the move, before they joined (Releases)
 
     @property
     def state(self) -> State:
@@ -67,16 +86,18 @@ class _Node:
 class _Model:
     """The callbacks `ctap_search` calls (see ctap_search.hpp)."""
 
-    def __init__(self, problem: Problem, domain: Domain) -> None:
-        self.problem, self.busy, self.robot = problem, dict(domain.busy), domain.robot
+    def __init__(self, problem: Problem, domain: Domain, releases: Releases | None) -> None:
+        self.problem, self.busy, self.robot, self.releases = problem, dict(domain.busy), domain.robot, releases
 
     def make(self, parent: _Node, move: Action | float, state: State) -> _Node:
         out = run(parent.sh, move if isinstance(move, Action) else Wait(float(move)), self.busy)
-        return _Node(out.after, out)
+        if self.releases is None:
+            return _Node(out.after, out)
+        return _Node(*_joined(self.releases, out))
 
     def step_cost(self, s: _Node, move: Action | float, s2: _Node) -> float:
         assert s2.outcome is not None
-        return self.problem.step_cost(s2.outcome)
+        return self.problem.step_cost(s2.outcome) + s2.joined_late
 
     def idle_cost(self, s: _Node, t0: float, t1: float) -> float:
         """The cost of waiting from t0 to t1 in s's world state (Eq 8.12): s was reached at t1, and an equal-keyed
@@ -95,20 +116,36 @@ class _Model:
 
     def key_extra(self, s: _Node) -> int:
         """The open tasks, by id (Eq 8.12 compares copies with the same open tasks)."""
-        return hash(frozenset(j.id for j in s.sh.open)) & _MASK
+        released = 0 if self.releases is None else self.releases.key(s.sh)
+        return hash((frozenset(j.id for j in s.sh.open), released)) & _MASK
 
     def wait_times(self, s: _Node) -> list[float]:
         t = s.sh.time
-        return sorted({j.due for j in s.sh.open if j.due > t})
+        later = [] if self.releases is None else self.releases.times(s.sh)
+        return sorted({j.due for j in s.sh.open if j.due > t} | set(later))
 
 
-def search(root: SysState, problem: Problem, domain: Domain, cfg: SearchConfig | None = None) -> SearchResult:
+def _joined(releases: Releases, out: Outcome) -> tuple[SysState, Outcome, float]:
+    after, late = releases.join(out)
+    return after, out, late
+
+
+def search(
+    root: SysState,
+    problem: Problem,
+    domain: Domain,
+    cfg: SearchConfig | None = None,
+    releases: Releases | None = None,
+    actions: tuple[Action, ...] | None = None,
+) -> SearchResult:
+    """The best plan from root for `problem`; `actions` defaults to the domain's search actions (the oracle adds the
+    preparation-only ones)."""
     cfg = cfg or SearchConfig()
     if math.isinf(problem.heuristic(root)):  # the goal cannot be reached even without deletes
         return SearchResult((), math.inf, False, False, 0, 0)
-    r = ctap_search(
-        _Node(root, None), list(domain.actions), _Model(problem, domain), cfg.budget, cfg.epsilon, cfg.seconds
-    )
+    acts = list(domain.actions if actions is None else actions)
+    model = _Model(problem, domain, releases)
+    r = ctap_search(_Node(root, None), acts, model, cfg.budget, cfg.epsilon, cfg.seconds)
     plan = tuple(Wait(m) if isinstance(m, float) else m for m in r["plan"])
     return SearchResult(plan, r["cost"], r["success"], r["timed_out"], r["expanded"], r["generated"])
 

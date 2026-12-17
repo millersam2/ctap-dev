@@ -36,3 +36,10 @@
 | §8.4 h is admissible against the search's optimal cost (every objective) | `test_planning.py::test_h_never_exceeds_the_optimal_cost` |
 | Def 8.1 item 2 (plan reuse is sound: the rest of an optimal plan is optimal) | `test_planning.py::test_plan_reuse_is_sound` |
 | Planner seam (every planner returns a legal first move: E2, the one-location kitchen; E3 for myopic) | `test_planning.py::test_every_planner_returns_a_legal_first_move` |
+| Def 8.1 items 1, 2, 5 (a request during an action joins when it ends and is late from its arrival; the plan is reused while nothing arrives; an arrival ends an idle wait) | `test_sim.py::test_a_request_during_an_action_*`, `test_the_plan_is_reused_while_nothing_arrives`, `test_an_arrival_ends_an_idle_wait` |
+| Defs 3.2, 8.1 (every task finishes; the episode's lateness is the sum of its tasks') | `test_sim.py::test_every_task_finishes_and_the_lateness_adds_up` |
+| Def 8.2, Eq 8.15 (at the cap H the open tasks are charged the cost to finish) | `test_sim.py::test_the_cap_charges_the_cost_to_finish` |
+| Eq 5.1 (the hindsight oracle is a lower bound on every planner, small worlds) | `test_sim.py::test_the_oracle_is_a_lower_bound_on_small_worlds` |
+| Def 8.4, Eq 8.17 (with tasks open, one recipe that sets something out, charged the delay it adds; the n_prep cap is counted) | `test_sim.py::test_with_tasks_open_a_recipe_pays_for_the_delay_it_adds`, `test_the_preparation_cap_is_counted` |
+| §8.6 common random numbers (every planner in a world sees the same requests); domain overrides | `test_sim.py::test_every_planner_in_a_world_sees_the_same_requests`, `test_domain_overrides_take_the_fields_type` |
+| Def 6.2, During an action (a hypothetical request during an action joins when it ends; was a failed V0* solve); a chosen recipe runs to its end | `test_sim.py::test_a_request_during_an_action_is_priced_*`, `test_a_chosen_recipe_runs_to_its_end` |

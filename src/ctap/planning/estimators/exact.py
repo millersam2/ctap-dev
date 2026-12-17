@@ -18,7 +18,7 @@ from ...core.dynamics import at_time
 from ...core.state import SysState
 from ..piecewise import Linear, lower, sample
 from ..solver import SolveError, Solver
-from .base import rem, service_floor, with_request
+from .base import rem, service_floor, when_free, with_request
 
 MAX_PLANS = 50  # a guard: each round of Eisner–Severance adds a plan, and a piece has few
 
@@ -33,7 +33,7 @@ class ExactEstimator:
     _floors: dict[str, float] = field(default_factory=dict)
 
     def dV(self, sh: SysState, kind: str) -> float:
-        total = 0.0
+        total, sh = when_free(sh, self.domain)  # the request is late through rem, then priced from t_free
         for i, r in enumerate(self.domain.request_type(kind).specific):
             base, plus = with_request(sh, kind, i, self.domain)
             total += r.prob * (self.solver.value(plus) - self.solver.value(base))

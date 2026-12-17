@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from ...core.domain import Domain, SpecificRequest
-from ...core.dynamics import at_time, free_at, request
+from ...core.dynamics import Wait, at_time, free_at, request, run
 from ...core.state import SysState
 from ..piecewise import Linear, sample
 
@@ -40,6 +40,13 @@ class Estimator(Protocol):
 def sampled_along(est: Estimator, sh: SysState, kind: str, t1: float, tol: float = 1e-6) -> Linear:
     """dV_along by the adaptive sampler (§8.5): for estimators that have no plans to replay."""
     return sample(lambda u: est.dV(at_time(sh, u), kind), sh.time, t1, tol)
+
+
+def when_free(sh: SysState, domain: Domain) -> tuple[float, SysState]:
+    """(rem, s_hat at t_free): a request made during an action joins when it ends (Def 6.2, During an action), and no
+    plan can act before then, so Delta V_k(s_hat_u) = rem + Delta V_k(s_hat at t_free), where the robot is free."""
+    r = rem(sh, domain.robot)
+    return (r, run(sh, Wait(sh.time + r), domain.busy).after) if r > 0 else (0.0, sh)
 
 
 def rem(sh: SysState, robot: str) -> float:
@@ -87,6 +94,7 @@ def without_items(sh: SysState, r: SpecificRequest, domain: Domain) -> SysState:
 
 
 def with_request(sh: SysState, kind: str, index: int, domain: Domain) -> tuple[SysState, SysState]:
-    """(s_hat, s_hat + tau) for Eq 6.1, both without the items that would serve the request (Def 6.2)."""
+    """(s_hat, s_hat + tau) for Eq 6.1, both without the items that would serve the request (Def 6.2). The robot must
+    be free (see `when_free`)."""
     base = without_items(sh, domain.request_type(kind).specific[index], domain)
     return base, request(base, kind, index, HYPOTHETICAL, domain).after

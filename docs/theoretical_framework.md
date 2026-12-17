@@ -466,6 +466,14 @@ once, by the end term ([Eq 8.2b](#eq-8-2b)), and a request that uses it up durin
 (decided 2026-12-12). Pricing it at 0 instead would make every minute with items set out cheaper than stopping, and
 plans would be padded with moves until $E$.
 
+**During an action** (decided 2026-12-17). A request made at $u$ while the robot is committed joins $O$ when the
+action ends ([Def 8.1](#def-8-1) item 1), and so does the hypothetical one of Eq 6.1: in $\hat s_u + \tau_k$ the
+request is $(g_k, u, u)$, late from $u$, but its arrival effect $A_k$ (its level, or the prepared item it uses) is
+applied to the world state at $t_{\text{free}}$, after the action's effects up to then. Applied at $u$ instead, it
+could take a level that the action's own effects then leave alone (a request from $p$ during `give-water-1` for $p$
+took level 2, and `give-water-1` then removed level 1, a state no plan could finish), and it would differ from how
+the execution loop treats the same request. With the robot free, $t_{\text{free}} = u$ and nothing changes.
+
 **What a type is.** A type $k \in \mathcal{K}$ is a kind of request, such as "water" or "coffee" ([§3.2](#sec-3-2)).
 A type fixes *what* is asked for but not always every detail: in the pancake scenario there is one type, water, but
 the goal depends on who asks (water at person A's seat or at person B's). When a type covers several possible goals,
@@ -1163,8 +1171,8 @@ new has happened. The same loop runs every planner, so they differ only in their
    approximation failure.
 4. **Planning time.** In simulation the clock is frozen while the planner searches; CPU time is recorded per
    decision.
-5. **Preparation and idling.** When nothing is open, or the plan's next step is a long wait, the robot may first run
-   preparation recipes ([§8.7](#sec-8-7)). With nothing open and nothing left to prepare, it waits until a request
+5. **Preparation and idling.** Before the next step, the robot may first run preparation recipes
+   ([§8.7](#sec-8-7)): any number when nothing is open, one when the plan has tasks that can absorb the delay. With nothing open and nothing left to prepare, it waits until a request
    arrives, a routine is released or a pending effect fires.
 
 <a id="def-8-2"></a>**Def 8.2 (Episode end and safety cap).** An episode ends at $T_{\text{end}}$ ([§2](#sec-2)).
@@ -1209,15 +1217,27 @@ The first bracket is the robot staying free (Eq 8.6a) for the same time, then st
 recipe (Eq 8.6), then stopping. The policy adds the recipe with the largest gain, if that gain is positive, and
 repeats from $\hat s'_m$; on a tie at 0 the robot does nothing. There is no minimum gain (decided 2026-12-12): gains
 are deterministic expected lateness, with no sampling noise to filter, and a threshold would only make the robot less
-eager to prepare without removing the approximations' bias. It runs:
+eager to prepare without removing the approximations' bias. It runs at every decision epoch, in one of two cases:
 
-1. **When nothing is open** and the robot is free (the plan is empty).
-2. **Before a wait.** When the plan's next step waits for a pending effect (the bake), it prepares first, using only
-   recipes that end before the wait would, and the plan is then searched again. A short wait simply has no recipe
-   that fits.
-3. **Before the next step** (planners that price requests during the plan: CTAP-1 and CTAP). Before the plan's next
-   action, it prepares first if the request cost that action then avoids exceeds the recipe's own request cost and
-   the lateness its delay adds to the plan's tasks. The recipe ends with a return to where that action starts.
+1. **Nothing open** (the plan is empty): recipes are added greedily by $G(m)$, as above.
+2. **Tasks open** (revised 2026-12-17): before the plan's next step, at most one recipe that sets something out (not
+   one that only moves the robot: where the robot goes while tasks are open is the plan's choice), if its gain still
+   beats the lateness its delay adds to the open tasks, <a id="eq-8-17"></a>
+
+$$
+G_O(m) = G(m) - \Big[L(m) + L(\pi \mid \hat s'_m) - L(\pi \mid \hat s)\Big] > 0, 	ag{8.17}
+$$
+
+   where $L(m)$ is the open tasks' lateness while the recipe runs and $L(\pi \mid \hat s)$ their lateness when the
+   plan's actions are replayed from $\hat s$, each as soon as the robot is free and its preconditions hold (§8.5).
+   Every recipe ends where it started, so the plan can be replayed after it. The plan is then searched again. When
+   the plan's next step is a wait (the bake) and the recipe ends before the wait would, the delay costs nothing and
+   $G_O = G$; a recipe that outlasts the wait pays for the delay instead of being ruled out.
+
+This is deliberately not left to CTAP's own pricing. Inside a plan, a request that a prepared item would serve is
+priced as if the item were absent ([Def 6.2](#def-6-2)), so a glass set out before the griddle lowers no
+$\overline{\Delta V}$ during the plan: CTAP's objective cannot see what preparation is worth, by design. Its value is
+counted once, by the end term in $G(m)$, for every planner alike.
 
 **Safety cap.** The policy stops after $n_{\text{prep}}$ recipes per decision (default 10). Recipes that set out
 items run out by themselves (one glass per seat), but recipes that only move the robot could in principle cycle:
@@ -1225,14 +1245,16 @@ to first order a cycle would need the end term to drop below itself, but the one
 credits do not rule it out exactly. Like the safety cap $H$ ([Def 8.2](#def-8-2)), every time the cap is reached is
 counted and reported; if it never is, it changes nothing.
 
-**Shared by default.** Cases 1 and 2 score recipes with the same objective for every planner except myopic, which
-does not prepare: End-AP's end term with Eq 8.16, so differences between planners come from how they plan the open
-tasks, not from how they prepare. A planner may be run with its own objective instead, and the choice is reported.
-Case 3 is part of CTAP's own decision.
+**Shared by default.** Both cases score recipes with the same objective for every planner except myopic, which
+does not prepare: End-AP's end term with Eqs 8.16 and 8.17, so differences between planners come from how they plan
+the open tasks (and so how much delay their plans can absorb), not from how they prepare. A planner may be run with
+its own objective instead, and the choice is reported.
 
 **Why it is safe.** The recipes are few and short, and each is priced once by its gain, so the errors of first-order
 pricing and of the one-service end term ([§9](#sec-9), assumption 8) can bias which recipe is picked but cannot grow
-into a plan that wanders. The price is that preparation is greedy over a fixed list, not optimized with the task plan.
+into a plan that wanders. The price is that preparation is greedy over a fixed list, not optimized with the task plan
+(a glass now or in a later wait is decided one epoch at a time), and Eq 8.17 is first order: requests during the
+recipe are priced by Eq 8.16 as if they did not also queue behind the open tasks.
 
 ---
 

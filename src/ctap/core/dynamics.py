@@ -144,15 +144,20 @@ class Requested:
     overflow: bool  # every level was taken: it merged with the top one
 
 
-def request(sh: SysState, kind: str, index: int, task_id: int, domain: Domain) -> Requested:
-    """s_hat + tau_k (Def 6.2): a type-`kind` request (its `index`-th specific request) made now in s_hat.
+def request(
+    sh: SysState, kind: str, index: int, task_id: int, domain: Domain, released: float | None = None
+) -> Requested:
+    """s_hat + tau_k (Def 6.2): a type-`kind` request (its `index`-th specific request) made in s_hat.
 
     Its arrival effect A_k(s) (Def 4.5 item 4) uses up a prepared item, which serves it at once, or adds the lowest
-    free level's fluents, and the task joins O. Used for an arrival (Eq 5.2) and a hypothetical request (Eq 6.1)."""
+    free level's fluents, and the task joins O. Used for an arrival (Eq 5.2) and a hypothetical request (Eq 6.1).
+    `released` is when it was made, if before now: a request made during an action joins O when the action ends
+    (Def 8.1 item 1), and is late from when it was made."""
+    r = sh.time if released is None else released
     specific = domain.request_type(kind).specific[index]
     eff = domain.arrival(sh.state, specific)
     if eff.goal is None:
-        task = Task(task_id, frozenset(), sh.time, sh.time, kind, specific.label)
+        task = Task(task_id, frozenset(), r, r, kind, specific.label)
         return Requested(SysState(domain.apply(sh.state, eff.add, eff.remove), sh.open), task, True, False)
-    task = Task(task_id, eff.goal, sh.time, sh.time, kind, specific.label, eff.add)
+    task = Task(task_id, eff.goal, r, r, kind, specific.label, eff.add)
     return Requested(add_task(sh, task, domain), task, False, eff.overflow)
