@@ -14,25 +14,40 @@ from ..core.arrivals import arrivals_hash, sample_arrivals
 from ..core.config import typed
 from ..core.domain import Domain
 from ..core.events import Release, schedule
-from ..domains.examples import kitchen
+from ..domains.examples import kitchen, kitchen_batch
 from ..domains.pancakes import build as pancakes
 from ..domains.pancakes.config import PancakesConfig
 from ..planning.planners import Planner, make_planner
 from ..sim.oracle import OraclePlanner
 from ..sim.runner import Runner, RunnerConfig
 
-DOMAINS: dict[str, tuple[type, Callable[..., Domain], dict[str, object]]] = {
-    # name: (config class, builder, defaults that differ from the config's)
-    "pancakes": (PancakesConfig, pancakes, {}),
-    "pancakes1": (PancakesConfig, pancakes, {"n_people": 1, "orders": ((0.0, 30.0),)}),
-    "kitchen": (kitchen.KitchenConfig, kitchen.build, {}),
+
+@dataclass(frozen=True)
+class DomainEntry:
+    config: type
+    build: Callable[..., Domain]
+    defaults: dict[str, object] = field(default_factory=dict)  # settings that differ from the config's defaults
+    oracle: bool = False  # the hindsight oracle is run only on the small prototype domains (decided 2026-12-17)
+
+
+DOMAINS: dict[str, DomainEntry] = {
+    "pancakes": DomainEntry(PancakesConfig, pancakes, oracle=True),
+    "pancakes1": DomainEntry(PancakesConfig, pancakes, {"n_people": 1, "orders": ((0.0, 30.0),)}, oracle=True),
+    "kitchen": DomainEntry(kitchen.KitchenConfig, kitchen.build, oracle=True),
+    "kitchen_batch": DomainEntry(kitchen_batch.KitchenBatchConfig, kitchen_batch.build),
 }
+PLANNERS_BY_DEFAULT = ("myopic", "end_ap", "ctap1", "ctap")
+
+
+def default_planners(domain: str) -> tuple[str, ...]:
+    """Every planner, and the oracle where the domain runs it."""
+    return (*PLANNERS_BY_DEFAULT, "oracle") if DOMAINS[domain].oracle else PLANNERS_BY_DEFAULT
 
 
 def build(domain: str, overrides: Mapping[str, str]) -> Domain:
     """The named domain with `--set key=value` overrides, converted to each field's type."""
-    cls, make, defaults = DOMAINS[domain]
-    return make(cls(**(dict(defaults) | typed(cls, dict(overrides)))))
+    e = DOMAINS[domain]
+    return e.build(e.config(**(dict(e.defaults) | typed(e.config, dict(overrides)))))
 
 
 @dataclass(frozen=True)
@@ -56,6 +71,12 @@ def planner(spec: str, releases: tuple[Release, ...]) -> Planner:
 
 def run_world(job: Job) -> list[dict]:
     """Every planner on one world: the same releases for each (the arrival hash proves it)."""
+    if "oracle" in job.planners and not DOMAINS[job.domain].oracle:
+        raise ValueError(
+            f"the oracle is run only on the prototype domains "
+            f"({', '.join(n for n, e in DOMAINS.items() if e.oracle)}): its one search over the whole episode needs "
+            f"too much computation on {job.domain!r}"
+        )
     d = build(job.domain, job.overrides)
     releases = releases_of(d, job.world)
     arrivals = tuple(e.arrival for e in releases if e.arrival is not None)

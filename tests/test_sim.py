@@ -1,5 +1,7 @@
 """The execution loop, the hindsight oracle, the preparation policy and paired runs (§8.6-8.7, §5.1, M6)."""
 
+import json
+
 import pytest
 
 from ctap.core.arrivals import Arrival
@@ -139,3 +141,44 @@ def test_a_request_during_an_action_is_priced_as_joining_when_it_ends():
     hypothetical request took level 2 and left a state no plan could finish (the V0* solve failed)."""
     (row,) = run_world(Job("pancakes1", {}, 1, ("ctap1",)))
     assert len(row["tasks"]) >= 2 and not row["capped"]
+
+
+def test_the_multi_order_oven_bakes_orders_together():
+    """kitchen_batch: one preheat serves every order, and the oven holds them all at once."""
+    from ctap.core.dynamics import Wait, run
+
+    d = build_domain("kitchen_batch", {})
+    sh = SysState(d.initial, ())
+    for name in ("start-oven r1", "mix r1 o1", "mix r1 o2"):
+        a = d.action(name)
+        assert a is not None and sh.state.satisfies_precondition(a)
+        sh = run(sh, a, d.busy).after
+    sh = run(sh, Wait(10.25), d.busy).after
+    for name in ("load-oven r1 o1", "load-oven r1 o2"):
+        a = d.action(name)
+        assert a is not None and sh.state.satisfies_precondition(a)
+        sh = run(sh, a, d.busy).after
+    assert {"in-oven o1", "in-oven o2"} <= sh.fluents
+
+
+def test_the_report_omits_an_oracle_whose_search_did_not_finish(tmp_path):
+    from ctap.experiments.report import report
+
+    base = {"domain": "kitchen", "set": {}, "arrivals": "h", "planning_seconds": 0.0, "decisions": 1, "prepared": []}
+    rows = []
+    for w in range(2):
+        for p, late, failed in (("end_ap", 5.0, 0), ("ctap", 4.0, 0), ("oracle", 99.0, w)):
+            rows.append(base | {"world": w, "planner": p, "lateness": late, "budget_failures": failed, "capped": False})
+    path = tmp_path / "r.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    text = report([path])
+    assert "oracle omitted" in text and "1 of 2 worlds" in text
+    assert not any(line.strip().startswith("oracle ") for line in text.splitlines())
+
+
+def test_the_oracle_runs_only_on_prototype_domains():
+    from ctap.experiments.run import default_planners
+
+    assert "oracle" in default_planners("kitchen") and "oracle" not in default_planners("kitchen_batch")
+    with pytest.raises(ValueError, match="prototype"):
+        run_world(Job("kitchen_batch", {}, 0, ("end_ap", "oracle")))

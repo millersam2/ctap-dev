@@ -227,6 +227,11 @@ a long wait in a prepared state (holding a glass at the seat) cannot recreate th
 [Eq 8.2a](#eq-8-2a) removes from the end term. Routine releases are not wait times: the planner does not know them in
 advance ([§9](#sec-9), assumption 6).
 
+**A wait of length zero** (decided 2026-12-16). At the end of a piece, an effect can be due now without having fired
+yet (the left limit of [Eq 4.4](#eq-4-4)): the state at the end of an oven wait, say, just before the oven is hot.
+From such a state the search may act first, or let the effect fire with a wait of length zero, $\omega_t$. Without
+it, a $V_0^*$ solve from that state could find no plan at all, since nothing could advance the clock to the effect.
+
 <a id="def-4-4"></a>**Def 4.4 (System state).** The planner decides from the **system state** $\hat s = (s, O)$: the
 world state plus the open tasks $O$ (released and not yet finished, including overdue ones).
 
@@ -320,7 +325,14 @@ $$
 $$
 
 where $\pi$ ranges over the feasible timed plans from $s_0$ that finish every task in $N$ (even after $E$), satisfy every
-action's preconditions (including the resources of [Def 4.2](#def-4-2)), and do not count a task as done before its release. Each request's arrival fluents ([Def 4.5](#def-4-5)) enter the world state at its release time. Preparing before a release is allowed.
+action's preconditions (including the resources of [Def 4.2](#def-4-2)), and do not count a task as done before its release. Each request joins as it would during execution (decided
+2026-12-17): at its release time if the robot is free, otherwise when the robot's current action ends, with its
+arrival fluents ([Def 4.5](#def-4-5)) applied then ([Def 8.1](#def-8-1) item 1, [Def 6.2](#def-6-2) "During an
+action"). Since the online planners face the same rule, the oracle still optimizes over a superset of their policies.
+Preparing before a release is allowed, including with preparation-only operators ([Def 8.3](#def-8-3)), and the
+oracle's timed plan is executed by the same loop as every planner ([§8.6](#sec-8-6)). It is run only on the small prototype
+domains (decided 2026-12-17): elsewhere its search over the whole episode does not finish within any practical
+budget, and the online planners are compared with each other.
 The optimal oracle cost is a lower bound on what any online method can achieve. An oracle that runs with a time limit
 and may stop short of optimal is only a perfect-information baseline, not a bound.
 
@@ -1237,6 +1249,11 @@ $$
    the plan's next step is a wait (the bake) and the recipe ends before the wait would, the delay costs nothing and
    $G_O = G$; a recipe that outlasts the wait pays for the delay instead of being ruled out.
 
+**Running the chosen recipes** (decided 2026-12-17). The robot runs a chosen recipe to its end before the planner is
+asked again, unless a request arrives or a routine is released, which interrupts it: the planner then sees the new
+state. A recipe cut short at every epoch would leave, for example, a filled glass in hand, and the same recipe would
+be chosen again and again.
+
 This is deliberately not left to CTAP's own pricing. Inside a plan, a request that a prepared item would serve is
 priced as if the item were absent ([Def 6.2](#def-6-2)), so a glass set out before the griddle lowers no
 $\overline{\Delta V}$ during the plan: CTAP's objective cannot see what preparation is worth, by design. Its value is
@@ -1307,6 +1324,15 @@ planning on small domains, and only then with learned approximations on larger o
 - **Estimator validation.** The choice is made ([§8.5](#sec-8-5): exact first, domain-independent closed form as
   the scalable default, learned later). Still to do: measure the closed form against exact $\overline{\Delta V}$ on
   small domains, and decide what "too large for exact" means (a per-step time budget).
+- **Learned estimator** ([§8.5](#sec-8-5)(c), Eq 8.14). The plumbing exists (2026-12-17): datasets of states labelled
+  by exact solves, the estimator around a model loaded by import path, offline and closed-loop evaluation
+  (`docs/learned_estimator.md`). The model itself is being built by a collaborator. Evaluating $\Delta V$ along a wait
+  samples one point at a time, which may be too slow for a network; batching along a wait is the likely next step.
+- **Preparation's end term with tasks open** (deferred 2026-12-17). Eq 8.17's $G(m)$ takes the end term right after
+  the recipe, with the open tasks still open, so a request is credited as if it would queue behind them. Measured in
+  one-person pancakes, $G$ for a glass grows from 1.63 to 4.44 to 6.36 as the open order's due time tightens from 30
+  to 14 to 12 minutes, which likely overstates preparation under deadline pressure. A candidate fix: take the end
+  term where the plan ends, after replaying it.
 - **Heuristic.** [§8.4](#sec-8-4) uses a domain-independent heuristic (relaxed temporal reachability for lateness
   plus LM-cut with costs $\lambda_0^{\min} b_a^2 / 2$ for waiting), inside focal search that defaults to A\*. Deferred:
   train a learned $h_\theta$ as the secondary ordering once the exact estimator has produced a dataset, and choose

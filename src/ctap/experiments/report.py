@@ -41,8 +41,17 @@ def _block(setting: str, rows: list[dict], baseline: str) -> list[str]:
     for r in rows:
         by_world[r["world"]][r["planner"]] = r
     planners = sorted({r["planner"] for r in rows}, key=lambda p: (ORDER.index(p) if p in ORDER else 99, p))
+    notes = []
+    unfinished = [r for r in rows if r["planner"] == "oracle" and (r["budget_failures"] or r["capped"])]
+    if unfinished:  # a budget-limited oracle is neither optimal nor a bound (Eq 5.1): leave it out of this setting
+        planners.remove("oracle")
+        n = len({r["world"] for r in rows if r["planner"] == "oracle"})
+        notes.append(
+            f"  NOTE: oracle omitted: its search did not finish within its budget in {len(unfinished)} of {n} worlds "
+            "(too much computation), so it is not a lower bound here"
+        )
     worlds = sorted(w for w, d in by_world.items() if all(p in d for p in planners))
-    out = [f"{setting}: {len(worlds)} worlds with every planner ({', '.join(planners)})"]
+    out = [f"{setting}: {len(worlds)} worlds with every planner ({', '.join(planners)})", *notes]
     mismatched = [w for w in worlds if len({by_world[w][p]["arrivals"] for p in planners}) > 1]
     if mismatched:
         out.append(f"  WARNING: worlds {mismatched} differ in arrivals between planners (not paired)")

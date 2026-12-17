@@ -58,7 +58,9 @@ def run(args: argparse.Namespace) -> None:
     from .experiments.run import run as run_jobs
 
     overrides = dict(kv.split("=", 1) for kv in args.set)
-    planners = tuple(split_specs(args.planners))
+    from .experiments.run import default_planners
+
+    planners = tuple(split_specs(args.planners)) if args.planners else default_planners(args.domain)
     jobs = [Job(args.domain, overrides, w, planners) for w in worlds(args.worlds)]
     for row in run_jobs(jobs, Path(args.out), args.jobs):
         print(f"world {row['world']:3d} {row['planner']:8s} lateness {row['lateness']:8.2f}", flush=True)
@@ -74,7 +76,9 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("run", help="paired runs of planners on a domain's worlds")
     p.add_argument("domain", choices=sorted(DOMAINS))
     p.add_argument("--worlds", default="0:20", help="seeds, e.g. 0:20")
-    p.add_argument("--planners", default="myopic,end_ap,ctap1,ctap,oracle")
+    p.add_argument(
+        "--planners", default="", help="specs, comma-separated (default: every planner, plus the oracle on prototypes)"
+    )
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="a domain config override")
     p.add_argument("--out", default="results/results.jsonl")
     p.add_argument("--jobs", type=int, default=1, help="worlds run in parallel")
